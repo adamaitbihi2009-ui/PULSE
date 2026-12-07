@@ -453,7 +453,7 @@ AS $function$
   );
 $function$;
 
-CREATE FUNCTION pulse_private.can_manage_class(target_class_id uuid)
+ CREATE FUNCTION pulse_private.can_manage_class(target_class_id uuid)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
 AS $function$
@@ -1647,7 +1647,8 @@ FOR DELETE TO authenticated USING (
   )
 );
 CREATE POLICY meeting_chat_reports_select ON public.meeting_chat_reports
-FOR SELECT TO authenticated USING (
+FOR SELE
+T TO authenticated USING (
   EXISTS (
     SELECT 1 FROM public.class_meetings AS meeting
     WHERE meeting.id = meeting_chat_reports.meeting_id

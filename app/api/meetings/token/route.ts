@@ -100,13 +100,18 @@ export async function POST(request: Request) {
 
   const context = Array.isArray(contextRows)
     ? (contextRows[0] as
-        | { room_name?: string; is_teacher?: boolean }
+        | {
+            room_name?: string;
+            is_teacher?: boolean;
+            is_host?: boolean;
+          }
         | undefined)
     : undefined;
 
   if (
     !context?.room_name ||
-    typeof context.is_teacher !== "boolean"
+    typeof context.is_teacher !== "boolean" ||
+    typeof context.is_host !== "boolean"
   ) {
     return cannotJoin();
   }
@@ -170,7 +175,7 @@ export async function POST(request: Request) {
       name: context.is_teacher ? "Teacher" : "Student",
       metadata: JSON.stringify({
         userId: authData.user.id,
-        isHost: context.is_teacher,
+        isHost: context.is_host,
         avatarUrl,
       }),
       ttl: "5m",
@@ -190,7 +195,7 @@ export async function POST(request: Request) {
       {
         serverUrl: livekitUrl,
         token: jwt,
-        isHost: context.is_teacher,
+        isHost: context.is_host,
         mediaLocks,
       },
       { headers: { "Cache-Control": "no-store, private" } }
