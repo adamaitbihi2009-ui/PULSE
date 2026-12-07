@@ -33,7 +33,7 @@ const translations = {
     required: "Veuillez remplir tous les champs.",
     shortPassword: "Le mot de passe doit contenir au moins 8 caractères.",
     massarInvalid: "Le Code Massar doit contenir 5 à 16 lettres ou chiffres.",
-    success: "Compte créé. Après confirmation de l’e-mail, enregistrez votre Code Massar depuis votre profil.",
+    success: "Compte créé. Votre Code Massar est enregistré. Confirmez votre adresse e-mail pour vous connecter.",
     successNoConfirmation: "Votre compte a été créé et votre Code Massar a été enregistré.",
     massarUnsaved: "Compte créé, mais le Code Massar n’a pas pu être enregistré. Ajoutez-le depuis votre profil après connexion.",
     emailError: "Adresse e-mail invalide.",
@@ -67,7 +67,7 @@ const translations = {
     required: "Please fill in all fields.",
     shortPassword: "Password must contain at least 8 characters.",
     massarInvalid: "A Massar code must contain 5 to 16 letters or digits.",
-    success: "Account created. After you confirm your email, save your Massar code from your profile.",
+    success: "Account created. Your Massar code has been saved. Confirm your email address to sign in.",
     successNoConfirmation: "Your account was created and your Massar code was saved.",
     massarUnsaved: "Account created, but the Massar code could not be saved. Add it from your profile after you sign in.",
     emailError: "Invalid email address.",
@@ -101,7 +101,7 @@ const translations = {
     required: "يرجى ملء جميع الخانات.",
     shortPassword: "يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.",
     massarInvalid: "يجب أن يتكوّن رمز مسار من 5 إلى 16 حرفًا أو رقمًا.",
-    success: "تم إنشاء الحساب. بعد تأكيد البريد، احفظ رمز مسار من ملفك الشخصي.",
+    success: "تم إنشاء الحساب وحفظ رمز مسار. أكّد بريدك الإلكتروني لتسجيل الدخول.",
     successNoConfirmation: "تم إنشاء الحساب وحفظ رمز مسار.",
     massarUnsaved: "تم إنشاء الحساب، لكن تعذّر حفظ رمز مسار. أضفه من ملفك الشخصي بعد تسجيل الدخول.",
     emailError: "البريد الإلكتروني غير صالح.",
@@ -174,6 +174,7 @@ export default function RegisterPage() {
           data: {
             first_name: firstName,
             last_name: lastName,
+            massar: normalizeMassarCode(massar),
           },
         },
       });
@@ -201,18 +202,8 @@ export default function RegisterPage() {
         throw new Error("UNKNOWN");
       }
 
-      if (!result.session) {
-        setMessageType("success");
-        setMessage(t.success);
-      } else {
-        const { error: massarError } = await supabase.rpc("set_own_massar_code", {
-          target_code: normalizeMassarCode(massar),
-        });
-        setMessageType(massarError ? "error" : "success");
-        setMessage(massarError
-          ? massarError.message.toLowerCase().includes("already in use") ? t.massarTaken : t.massarUnsaved
-          : t.successNoConfirmation);
-      }
+      setMessageType("success");
+      setMessage(result.session ? t.successNoConfirmation : t.success);
 
       form.reset();
       setShowPassword(false);

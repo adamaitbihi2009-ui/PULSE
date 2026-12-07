@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useLanguage, type Language } from "@/lib/i18n";
+import { isValidMassarCode, normalizeMassarCode } from "@/lib/massar";
 
 type ToastKind = "success" | "error";
 
@@ -27,6 +28,9 @@ const copy: Record<
     account: string;
     firstName: string;
     lastName: string;
+    massar: string;
+    massarInvalid: string;
+    massarTaken: string;
     save: string;
     saving: string;
     saved: string;
@@ -56,11 +60,14 @@ const copy: Record<
     account: "COMPTE",
     firstName: "Prénom",
     lastName: "Nom",
+    massar: "Code Massar",
+    massarInvalid: "Le Code Massar doit contenir 5 à 16 lettres ou chiffres.",
+    massarTaken: "Ce Code Massar est déjà utilisé.",
     save: "Enregistrer les modifications",
     saving: "Enregistrement...",
     saved: "Profil mis à jour avec succès.",
     error: "Impossible de mettre à jour le profil. Réessayez.",
-    required: "Le prénom et le nom sont obligatoires.",
+    required: "Le prénom, le nom et le Code Massar sont obligatoires.",
     back: "Retour au tableau de bord",
     loading: "Chargement du profil...",
     profileInfo: "Informations personnelles",
@@ -84,11 +91,14 @@ const copy: Record<
     account: "ACCOUNT",
     firstName: "First name",
     lastName: "Last name",
+    massar: "Massar Code",
+    massarInvalid: "A Massar code must contain 5 to 16 letters or digits.",
+    massarTaken: "This Massar code is already in use.",
     save: "Save changes",
     saving: "Saving...",
     saved: "Your profile has been updated successfully.",
     error: "Could not update your profile. Please try again.",
-    required: "First and last name are required.",
+    required: "First name, last name and Massar Code are required.",
     back: "Back to dashboard",
     loading: "Loading your profile...",
     profileInfo: "Personal information",
@@ -112,11 +122,14 @@ const copy: Record<
     account: "الحساب",
     firstName: "الاسم الشخصي",
     lastName: "الاسم العائلي",
+    massar: "رمز مسار",
+    massarInvalid: "يجب أن يتكوّن رمز مسار من 5 إلى 16 حرفًا أو رقمًا.",
+    massarTaken: "رمز مسار هذا مستعمل بالفعل.",
     save: "حفظ التغييرات",
     saving: "جارٍ الحفظ...",
     saved: "تم تحديث ملفك الشخصي بنجاح.",
     error: "تعذر تحديث الملف الشخصي. حاول مرة أخرى.",
-    required: "الاسم الشخصي والعائلي مطلوبان.",
+    required: "الاسم الشخصي والعائلي ورمز مسار مطلوبة.",
     back: "العودة إلى لوحة التحكم",
     loading: "جارٍ تحميل الملف الشخصي...",
     profileInfo: "المعلومات الشخصية",
@@ -148,6 +161,7 @@ export default function ProfilePage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [massar, setMassar] = useState("");
 
   const [avatarPath, setAvatarPath] = useState<string | null>(null);
   const [avatarDisplayUrl, setAvatarDisplayUrl] = useState<string | null>(null);
@@ -201,7 +215,7 @@ export default function ProfilePage() {
 
       const { data, error } = await supabase
         .from("profiles")
-        .select("first_name, last_name, avatar_url")
+        .select("first_name, last_name, massar, avatar_url")
         .eq("id", user.id)
         .single();
 
@@ -213,6 +227,8 @@ export default function ProfilePage() {
       setUserId(user.id);
       setFirstName(data.first_name ?? "");
       setLastName(data.last_name ?? "");
+      const savedMassar = data.massar ?? "";
+      setMassar(savedMassar.startsWith("PENDING-") ? "" : savedMassar);
 
       const savedAvatarPath = data.avatar_url ?? null;
       setAvatarPath(savedAvatarPath);
@@ -431,15 +447,36 @@ export default function ProfilePage() {
 
     const cleanFirstName = firstName.trim();
     const cleanLastName = lastName.trim();
+    const cleanMassar = normalizeMassarCode(massar);
 
-    if (!cleanFirstName || !cleanLastName) {
+    if (!cleanFirstName || !cleanLastName || !cleanMassar) {
       showToast(t.required, "error");
+      return;
+    }
+
+    if (!isValidMassarCode(cleanMassar)) {
+      showToast(t.massarInvalid, "error");
       return;
     }
 
     setSaving(true);
 
     try {
+      const { error: massarError } = await supabase.rpc("set_own_massar_code", {
+        target_code: cleanMassar,
+      });
+
+      if (massarError) {
+        const errorText = massarError.message.toLowerCase();
+        showToast(
+          errorText.includes("massar_taken") || errorText.includes("already in use")
+            ? t.massarTaken
+            : t.error,
+          "error"
+        );
+        return;
+      }
+
       const { data, error } = await supabase
         .from("profiles")
         .update({
@@ -457,6 +494,7 @@ export default function ProfilePage() {
 
       setFirstName(cleanFirstName);
       setLastName(cleanLastName);
+      setMassar(cleanMassar);
       showToast(t.saved, "success");
     } catch {
       showToast(t.error, "error");
@@ -716,6 +754,26 @@ export default function ProfilePage() {
                     required
                     disabled={saving}
                     onChange={(event) => setLastName(event.target.value)}
+                    className="min-h-12 w-full rounded-xl border border-white/10 bg-[#080d1c] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 hover:border-white/20 focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="profile-massar"
+                    className="mb-2 block text-sm font-medium text-slate-200"
+                  >
+                    {t.massar}
+                  </label>
+
+                  <input
+                    id="profile-massar"
+                    value={massar}
+                    maxLength={16}
+                    autoComplete="off"
+                    required
+                    disabled={saving}
+                    onChange={(event) => setMassar(event.target.value.toUpperCase())}
                     className="min-h-12 w-full rounded-xl border border-white/10 bg-[#080d1c] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 hover:border-white/20 focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 disabled:cursor-not-allowed disabled:opacity-60"
                   />
                 </div>
